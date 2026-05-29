@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Dark Forest — Text Adventure</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+        body {
+            background: linear-gradient(145deg, #0a1f1a 0%, #07130f 100%);
+            font-family: 'Courier New', 'Segoe UI', monospace;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        .game-container {
+            background: #0c0f0eb3;
+            backdrop-filter: blur(8px);
+            border-radius: 2rem;
+            padding: 1rem;
+            box-shadow: 0 20px 35px rgba(0,0,0,0.5), inset 0 1px 1px rgba(255,255,255,0.1);
+            border: 1px solid #2a5242;
+            width: 100%;
+            max-width: 650px;
+        }
+        .game-panel {
+            background: #010a07e0;
+            border-radius: 1.5rem;
+            padding: 1.2rem;
+            color: #cef4e0;
+            text-shadow: 0 0 2px #1aff9e;
+            border: 1px solid #2f7a60;
+        }
+        .stats {
+            display: flex;
+            gap: 1rem;
+            justify-content: space-between;
+            background: #041a14;
+            padding: 0.6rem 1rem;
+            border-radius: 3rem;
+            margin-bottom: 1.2rem;
+            font-weight: bold;
+            font-size: 1rem;
+            border-bottom: 2px solid #2f9b7a;
+        }
+        .stat {
+            background: #00000066;
+            padding: 0.3rem 0.8rem;
+            border-radius: 2rem;
+        }
+        .story-area {
+            background: #03100c;
+            padding: 1.3rem;
+            border-radius: 1.2rem;
+            min-height: 220px;
+            margin-bottom: 1.2rem;
+            border-left: 5px solid #2bbd8a;
+            font-size: 1rem;
+            line-height: 1.45;
+            white-space: pre-wrap;
+        }
+        .choices {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin: 1rem 0;
+        }
+        .choice-btn {
+            background: #10261f;
+            border: 1px solid #3c9b7c;
+            color: #e6fffa;
+            padding: 12px 18px;
+            border-radius: 3rem;
+            font-family: monospace;
+            font-weight: bold;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-align: left;
+        }
+        .choice-btn:hover {
+            background: #1d6b51;
+            transform: scale(0.99);
+            border-color: #adffcf;
+            box-shadow: 0 0 9px #2effb0;
+        }
+        .reset-btn {
+            background: #4a1818;
+            border: 1px solid #bc6f6f;
+            color: #ffcd94;
+            padding: 10px 20px;
+            border-radius: 2rem;
+            font-weight: bold;
+            width: 100%;
+            margin-top: 0.5rem;
+            font-family: monospace;
+            cursor: pointer;
+        }
+        .small-note {
+            font-size: 0.7rem;
+            text-align: center;
+            margin-top: 1rem;
+            color: #649984;
+        }
+        @media (max-width: 500px) {
+            .stats { font-size: 0.8rem; }
+            .choice-btn { padding: 8px 12px; font-size: 0.9rem; }
+        }
+    </style>
+</head>
+<body>
+<div class="game-container">
+    <div class="game-panel">
+        <div class="stats">
+            <span class="stat">❤️ HEALTH: <span id="healthVal">10</span></span>
+            <span class="stat">🗡️ STR: <span id="strengthVal">5</span></span>
+            <span class="stat">📦 ITEMS: <span id="inventoryVal">0</span></span>
+            <span class="stat">🏆 SCORE: <span id="scoreVal">0</span></span>
+        </div>
+        <div class="story-area" id="storyText">
+            ⚔️ You wake up in a cold, dark forest... <br>
+            A shiver runs down your spine. In front of you — two paths.
+        </div>
+        <div class="choices" id="choicesContainer"></div>
+        <button class="reset-btn" id="resetGame">⟳ RESTART ADVENTURE</button>
+        <div class="small-note">🌙 Every choice changes fate | 🔄 auto-save</div>
+    </div>
+</div>
+
+<script>
+    // ----- GAME STATE -----
+    let gameState = {
+        nodeId: "start",
+        health: 10,
+        strength: 5,
+        inventory: 0,
+        score: 0,
+        visitedEnding: false
+    };
+
+    // ---------- GAME DATABASE ----------
+    const storyNodes = {
+        start: {
+            text: "🔮 DARK FOREST — You stand at a cursed fork. Left path smells of rotting flowers. Right path echoes with wolf howls.\n\nWhat do you do?",
+            choices: [
+                { text: "🌿 Take the LEFT path (mysterious glow)", nextNode: "leftMushroom", effect: (gs) => { gs.strength += 1; gs.score += 5; return " You feel slightly sharper."; } },
+                { text: "🐺 Take the RIGHT path (beast territory)", nextNode: "rightWolfPack", effect: (gs) => { gs.health -= 1; gs.score += 3; return " A branch cuts your arm. -1 HP"; } }
+            ]
+        },
+        leftMushroom: {
+            text: "🍄 Glowing mushrooms surround a sleeping druid. A potion lies beside him.\n\nDo you steal the potion or wake him politely?",
+            choices: [
+                { text: "🥷 Steal potion (+item & +hp)", nextNode: "leftSteal", effect: (gs) => { gs.inventory += 1; gs.health = Math.min(gs.health+3, 20); gs.score += 10; return " You grab a healing potion! +3 HP, +1 item"; } },
+                { text: "🤝 Wake the druid", nextNode: "druidBless", effect: (gs) => { gs.strength += 2; gs.score += 12; return " Druid blesses you! Strength +2"; } }
+            ]
+        },
+        leftSteal: {
+            text: "🏃‍♂️ You run deep into the woods, but the druid curses you. Shadows approach.\n\nDo you fight or hide?",
+            choices: [
+                { text: "⚔️ FIGHT the shadow wolves", nextNode: "fightWolves", effect: (gs) => { let dmg = 3 - (gs.strength/3); dmg = Math.max(1, Math.floor(dmg)); gs.health -= dmg; gs.score += 15; return ` You fight hard but take ${dmg} damage.`; } },
+                { text: "🌲 Hide in a hollow tree", nextNode: "endingHidden", effect: (gs) => { gs.score += 20; return " You survive the night, but remain lost forever... (Hide Ending)"; } }
+            ]
+        },
+        druidBless: {
+            text: "✨ The druid gives you a moonstone and teaches you a chant.\n\nYou see an ancient door. Open it?",
+            choices: [
+                { text: "🚪 Open the door", nextNode: "treasureEnd", effect: (gs) => { gs.score += 50; gs.inventory += 2; return " TREASURE CHAMBER! You become wealthy. +2 items +50 score"; } },
+                { text: "🌲 Go back to forest", nextNode: "rightWolfPack", effect: (gs) => { gs.health -= 0; return " You wander toward wolf territory again."; } }
+            ]
+        },
+        rightWolfPack: {
+            text: "🐺 Three wolves surround you. They snarl.\n\nUse your wits or brute force?",
+            choices: [
+                { text: "🗡️ FIGHT (Strength check)", nextNode: "wolfFightResult", effect: (gs) => { let win = gs.strength >= 6; if(win) { gs.score += 25; gs.strength += 1; return " Victory! You scare the alpha wolf +1 STR"; } else { gs.health -= 4; return " Wolves overpower you! -4 HP"; } } },
+                { text: "🍖 Throw an item to distract", nextNode: "wolfDistract", effect: (gs) => { if(gs.inventory > 0) { gs.inventory -= 1; gs.score += 15; return " You lose 1 item but escape safely"; } else { gs.health -= 2; return " No item! You get bitten -2 HP"; } } }
+            ]
+        },
+        wolfFightResult: {
+            text: "🐺 After the fight, you find an old cabin. Inside: a mysterious mirror.\n\nTouch the mirror?",
+            choices: [
+                { text: "🪞 Touch the mirror", nextNode: "mirrorEnding", effect: (gs) => { gs.score += 40; gs.health = 20; return " Mirror teleports you home! VICTORY!"; } },
+                { text: "🚪 Leave cabin", nextNode: "endingWander", effect: (gs) => { gs.score += 5; return " You wander forever in fog... (Wanderer ending)"; } }
+            ]
+        },
+        wolfDistract: {
+            text: "🏃 You run fast and find a glowing portal.\n\nJump into portal or keep running?",
+            choices: [
+                { text: "🌀 JUMP PORTAL", nextNode: "mirrorEnding", effect: (gs) => { gs.score += 45; return " PORTAL takes you home! YOU WIN."; } },
+                { text: "🏃 Keep running", nextNode: "endingExhaust", effect: (gs) => { gs.health = 1; gs.score += 10; return " You collapse but survive alone... lonely ending."; } }
+            ]
+        },
+        fightWolves: {
+            text: "⚡ You slay two wolves, but third bites badly.\nYou stumble into a witch's hut. She offers a deal.",
+            choices: [
+                { text: "🤝 Accept deal (live again but lose 5 score)", nextNode: "start", effect: (gs) => { gs.score = Math.max(0, gs.score-5); gs.health = 8; return " Witch resets your journey... (reboot)"; } },
+                { text: "💀 Refuse & die with honor", nextNode: "endingHonor", effect: (gs) => { gs.score += 30; gs.health = 0; return " You die as a warrior. EPIC ENDING."; } }
+            ]
+        },
+        mirrorEnding: { text: "✨🌟 TRUE ENDING: You escape the Dark Forest and become a legend. SCORE BONUS +100 🌟✨", choices: [], isEnding: true, effect: (gs) => { gs.score += 100; gs.visitedEnding=true; return ""; } },
+        endingHidden: { text: "🌑 HIDDEN ENDING: The forest accepts you as part of the shadows. You remain a silent guardian.", choices: [], isEnding: true, effect: (gs) => { gs.visitedEnding=true; return ""; } },
+        endingWander: { text: "🍂 WANDERER ENDING: You never find home, but you learn the forest's secrets. Peaceful loneliness.", choices: [], isEnding: true, effect: (gs) => { gs.visitedEnding=true; return ""; } },
+        endingExhaust: { text: "😔 EXHAUSTION ENDING: Too tired to continue. You settle in a forgotten glade...", choices: [], isEnding: true, effect: (gs) => { gs.visitedEnding=true; return ""; } },
+        endingHonor: { text: "⚔️ HONORABLE DEATH: Bards sing your courage. Your name becomes legend.", choices: [], isEnding: true, effect: (gs) => { gs.visitedEnding=true; return ""; } },
+        treasureEnd: { text: "💰💰💰 DRAGON'S TREASURE ENDING: You are rich beyond measure. But the forest's call never ends. 💰💰💰", choices: [], isEnding: true, effect: (gs) => { gs.score += 90; gs.visitedEnding=true; return ""; } }
+    };
+
+    function applyEffect(effectFunc, stateCopy) {
+        if(!effectFunc) return "";
+        return effectFunc(stateCopy);
+    }
+
+    function updateUI() {
+        document.getElementById("healthVal").innerText = Math.max(0, gameState.health);
+        document.getElementById("strengthVal").innerText = gameState.strength;
+        document.getElementById("inventoryVal").innerText = gameState.inventory;
+        document.getElementById("scoreVal").innerText = gameState.score;
+    }
+
+    function renderGame() {
+        updateUI();
+        const node = storyNodes[gameState.nodeId];
+        if(!node) {
+            // fallback
+            gameState.nodeId = "start";
+            renderGame();
+            return;
+        }
+        let finalText = node.text;
+        if(node.isEnding) {
+            const choicesDiv = document.getElementById("choicesContainer");
+            choicesDiv.innerHTML = `<button class="choice-btn" id="restartAfterEnd">🔄 PLAY AGAIN</button>`;
+            document.getElementById("storyText").innerHTML = finalText;
+            document.getElementById("restartAfterEnd")?.addEventListener("click", () => {
+                resetGame();
+            });
+            return;
+        }
+        // normal choices
+        let choicesHtml = "";
+        node.choices.forEach((ch, idx) => {
+            choicesHtml += `<button class="choice-btn" data-choiceidx="${idx}">➡️ ${ch.text}</button>`;
+        });
+        document.getElementById("choicesContainer").innerHTML = choicesHtml;
+        document.getElementById("storyText").innerHTML = finalText;
+
+        // attach events
+        document.querySelectorAll("[data-choiceidx]").forEach(btn => {
+            btn.addEventListener("click", (e) => {
+                const idx = parseInt(btn.dataset.choiceidx);
+                const choice = node.choices[idx];
+                if(!choice) return;
+                let effectMsg = "";
+                if(choice.effect) {
+                    effectMsg = applyEffect(choice.effect, gameState);
+                }
+                gameState.nodeId = choice.nextNode;
+                if(effectMsg && effectMsg.length) {
+                    const storyDiv = document.getElementById("storyText");
+                    const tempMsg = document.createElement("div");
+                    tempMsg.style.background = "#1e3a2f";
+                    tempMsg.style.margin = "0.5rem 0";
+                    tempMsg.style.padding = "0.3rem";
+                    tempMsg.style.borderRadius = "1rem";
+                    tempMsg.innerText = `⚡ ${effectMsg}`;
+                    storyDiv.appendChild(tempMsg);
+                    setTimeout(() => { tempMsg.remove(); }, 1500);
+                }
+                if(gameState.health <= 0) {
+                    gameState.nodeId = "endingHonor";
+                    gameState.health = 0;
+                }
+                renderGame();
+                saveGame();
+            });
+        });
+    }
+
+    function saveGame() {
+        const toSave = {
+            nodeId: gameState.nodeId,
+            health: gameState.health,
+            strength: gameState.strength,
+            inventory: gameState.inventory,
+            score: gameState.score,
+            visitedEnding: gameState.visitedEnding
+        };
+        localStorage.setItem("darkForestSave", JSON.stringify(toSave));
+    }
+
+    function loadGame() {
+        const saved = localStorage.getItem("darkForestSave");
+        if(saved) {
+            try {
+                const data = JSON.parse(saved);
+                gameState.nodeId = data.nodeId;
+                gameState.health = data.health;
+                gameState.strength = data.strength;
+                gameState.inventory = data.inventory;
+                gameState.score = data.score;
+                gameState.visitedEnding = data.visitedEnding || false;
+                if(gameState.health <= 0) gameState.nodeId = "endingHonor";
+            } catch(e) {}
+        }
+        renderGame();
+    }
+
+    function resetGame() {
+        gameState = {
+            nodeId: "start",
+            health: 10,
+            strength: 5,
+            inventory: 0,
+            score: 0,
+            visitedEnding: false
+        };
+        saveGame();
+        renderGame();
+    }
+
+    document.getElementById("resetGame").addEventListener("click", resetGame);
+    loadGame();
+</script>
+</body>
+</html>
